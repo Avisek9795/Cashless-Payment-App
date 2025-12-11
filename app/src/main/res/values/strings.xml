@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">CM30 Cashless Payment</string>
+    <string name="ready">READY</string>
+    <string name="insert_card">INSERT CARD</string>
+    <string name="processing">PROCESSING</string>
+    <string name="approved">APPROVED</string>
+    <string name="declined">DECLINED</string>
+    <string name="error">ERROR</string>
+    <string name="cancel">CANCEL</string>
+</resources>

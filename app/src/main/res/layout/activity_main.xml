@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:background="#f8f9fa"
+    android:gravity="center">
+
+    <!-- Status Display -->
+    <TextView
+        android:id="@+id/status_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="READY"
+        android:textSize="32sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:textColor="#4CAF50"
+        android:layout_marginBottom="16dp"
+        android:padding="16dp"
+        android:background="@drawable/status_background" />
+
+    <!-- Amount Display -->
+    <TextView
+        android:id="@+id/amount_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Waiting for transaction..."
+        android:textSize="24sp"
+        android:gravity="center"
+        android:textColor="#333333"
+        android:layout_marginBottom="8dp" />
+
+    <!-- Instruction Display -->
+    <TextView
+        android:id="@+id/instruction_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Ready to accept payments"
+        android:textSize="18sp"
+        android:gravity="center"
+        android:textColor="#666666"
+        android:layout_marginBottom="16dp"
+        android:lineSpacingExtra="4dp" />
+
+    <!-- Health Status Display -->
+    <TextView
+        android:id="@+id/health_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Checking communication..."
+        android:textSize="14sp"
+        android:gravity="center"
+        android:textColor="#666666"
+        android:layout_marginBottom="16dp" />
+
+    <!-- Cancel Button -->
+    <Button
+        android:id="@+id/cancel_button"
+        android:layout_width="200dp"
+        android:layout_height="60dp"
+        android:text="CANCEL"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:background="@drawable/button_cancel"
+        android:textColor="#FFFFFF"
+        android:enabled="false" />
+
+    <!-- Service Status -->
+    <TextView
+        android:id="@+id/service_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Service: INITIALIZING"
+        android:textSize="14sp"
+        android:gravity="center"
+        android:textColor="#999999"
+        android:layout_marginTop="32dp" />
+
+</LinearLayout>
