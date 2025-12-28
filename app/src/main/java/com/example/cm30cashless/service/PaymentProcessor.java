@@ -1,14 +1,27 @@
 package com.example.cm30cashless.service;
 
+import android.content.Context;
+import android.os.Bundle;
+import android.os.IBinder;
+import android.os.RemoteException;
 import android.util.Log;
+
+import com.ciontek.hardware.aidl.AidlConstantsV2;
+import com.ciontek.hardware.aidl.readcard.CheckCardCallbackV2;
+import com.ciontek.hardware.aidl.readcard.ReadCardOptV2;
 import com.example.cm30cashless.MainActivity;
 import com.example.cm30cashless.event.EventLogger;
+
+import pos.paylib.posPayKernel;
 
 public class PaymentProcessor {
     private static final String TAG = "PaymentProcessor";
 
     private EventLogger eventLogger;
     private MainActivity mainActivity;
+    private posPayKernel mPosPayKernel;
+    private ReadCardOptV2 readCardOpt;
+    private boolean isConnect  = false;
     private boolean isReadingCard = false;
 
     // Payment server configuration
@@ -16,47 +29,120 @@ public class PaymentProcessor {
     private static final String MERCHANT_ID = "YOUR_MERCHANT_ID";
     private static final String TERMINAL_ID = "YOUR_TERMINAL_ID";
 
-    public PaymentProcessor() {
+    public PaymentProcessor(Context context) {
         this.eventLogger = EventLogger.getInstance();
+
+        mPosPayKernel = posPayKernel.getInstance();
+        mPosPayKernel.initPaySDK(context, mConnectCallback);
     }
 
     public void setMainActivity(MainActivity activity) {
         this.mainActivity = activity;
     }
 
+    /** ConnectCallback for PaySDK */
+    private posPayKernel.ConnectCallback mConnectCallback = new posPayKernel.ConnectCallback() {
+        @Override
+        public void onConnectPaySDK() {
+            eventLogger.logSystem("PaySDK connected successfully");
+            isConnect = true;
+            readCardOpt = mPosPayKernel.mReadcardOpt;
+        }
+
+        @Override
+        public void onDisconnectPaySDK() {
+            eventLogger.logSystem("PaySDK disconnected");
+            isConnect = false;
+            readCardOpt = null;
+        }
+    };
+
+    /** Start reading a real card */
     public void startCardReading(int amount) {
-        eventLogger.logTransaction("Starting card reading for amount: " + amount);
+        if (!isConnect || readCardOpt == null) {
+            eventLogger.logError("SDK not ready for card reading");
+            return;
+        }
+
+        eventLogger.logTransaction("Waiting for card... Amount=" + amount);
         isReadingCard = true;
 
-        // In Phase 1, we'll simulate card reading
-        // In Phase 2, we'll integrate with EMV-SDK and PCI-SDK
+        int cardTypeMask =
+                AidlConstantsV2.CardType.MAGNETIC.getValue()
+                        | AidlConstantsV2.CardType.IC.getValue()
+                        | AidlConstantsV2.CardType.NFC.getValue();
 
-        simulateCardReading(amount);
+        try {
+            readCardOpt.checkCard(cardTypeMask, mCheckCardCallback, 60);
+        } catch (RemoteException e) {
+            eventLogger.logError("checkCard failed: " + e.getMessage());
+        }
     }
 
-    private void simulateCardReading(int amount) {
-        eventLogger.logTransaction("Simulating card reading...");
 
-        // Simulate card detection after 2 seconds
-        new Thread(() -> {
-            try {
-                Thread.sleep(2000);
+    private final CheckCardCallbackV2 mCheckCardCallback = new CheckCardCallbackV2.Stub() {
 
-                if (isReadingCard && mainActivity != null) {
-                    // Simulate different card types
-                    String[] cardTypes = {"CHIP", "CONTACTLESS", "MAGSTRIPE"};
-                    String[] pans = {"4111111111111111", "5500000000000004", "340000000000009"};
+        @Override
+        public void findMagCard(Bundle bundle) throws RemoteException {
+            if (!isReadingCard) return;
 
-                    int randomIndex = (int) (Math.random() * cardTypes.length);
-                    String cardType = cardTypes[randomIndex];
-                    String pan = pans[randomIndex];
+            String track2 = bundle.getString("TRACK2");
+            eventLogger.logTransaction("MAG CARD READ, TRACK2=" + track2);
 
-                    mainActivity.onCardDetected(cardType, pan);
-                }
-            } catch (InterruptedException e) {
-                eventLogger.logError("Card reading simulation interrupted: " + e.getMessage());
+            String pan = extractPanFromTrack2(track2);
+            approveTransaction(0, pan, "MAGNETIC");
+        }
+
+        private String extractPanFromTrack2(String track2) {
+            if (track2 == null) return "";
+            int index = track2.indexOf("=");
+            if (index > 0) {
+                return track2.substring(0, index);
             }
-        }).start();
+            return "";
+        }
+
+        @Override
+        public void findICCard(String atr) throws RemoteException {
+            if (!isReadingCard) return;
+
+            eventLogger.logTransaction("IC CARD INSERTED, ATR=" + atr);
+            approveTransaction(0, "IC_CARD", "CHIP");
+        }
+
+        @Override
+        public void findRFCard(String uuid) throws RemoteException {
+            if (!isReadingCard) return;
+
+            eventLogger.logTransaction("NFC CARD TAPPED, UUID=" + uuid);
+            approveTransaction(0, "NFC_CARD", "CONTACTLESS");
+        }
+
+        @Override
+        public void onError(int code, String message) throws RemoteException {
+            eventLogger.logError("Card error code=" + code + " msg=" + message);
+            isReadingCard = false;
+
+            if (mainActivity != null) {
+                mainActivity.onPaymentDeclined(message);
+            }
+        }
+
+        @Override public void findICCardEx(Bundle bundle) {}
+        @Override public void findRFCardEx(Bundle bundle) {}
+        @Override public void onErrorEx(Bundle bundle) {}
+    };
+
+    /** Approve transaction automatically after card detected */
+    private void approveTransaction(int amount, String pan, String cardType) {
+        isReadingCard = false;
+
+        eventLogger.logTransaction("Processing payment - Amount: " + amount + ", PAN: " + pan + ", Type: " + cardType);
+
+        if (mainActivity != null) {
+//            String authCode = generateAuthCode();
+            mainActivity.onCardDetected(cardType,pan);
+        }
     }
 
     public void processPayment(int amount, String pan, String cardType) {
@@ -92,11 +178,12 @@ public class PaymentProcessor {
         }).start();
     }
 
+    /** Generate random 6-digit auth code */
     private String generateAuthCode() {
-        // Generate a random 6-digit auth code
         return String.format("%06d", (int) (Math.random() * 1000000));
     }
 
+    /** Cancel payment */
     public void cancelPayment() {
         eventLogger.logTransaction("Payment cancelled");
         isReadingCard = false;

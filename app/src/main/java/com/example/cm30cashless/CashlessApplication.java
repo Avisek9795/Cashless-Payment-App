@@ -22,7 +22,7 @@ public class CashlessApplication extends Application {
         eventLogger.initialize(this);
 
         // Initialize payment processor
-        paymentProcessor = new PaymentProcessor();
+        paymentProcessor = new PaymentProcessor(getApplicationContext());
 
         // Initialize cashless service
         cashlessService = new CashlessService(this);
