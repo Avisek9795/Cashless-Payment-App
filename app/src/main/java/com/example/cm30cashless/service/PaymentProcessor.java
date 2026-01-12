@@ -2,9 +2,7 @@ package com.example.cm30cashless.service;
 
 import android.content.Context;
 import android.os.Bundle;
-import android.os.IBinder;
 import android.os.RemoteException;
-import android.util.Log;
 
 import com.ciontek.hardware.aidl.AidlConstantsV2;
 import com.ciontek.hardware.aidl.readcard.CheckCardCallbackV2;
@@ -21,17 +19,12 @@ public class PaymentProcessor {
     private MainActivity mainActivity;
     private posPayKernel mPosPayKernel;
     private ReadCardOptV2 readCardOpt;
-    private boolean isConnect  = false;
-    private boolean isReadingCard = false;
 
-    // Payment server configuration
-    private static final String PAYMENT_SERVER_URL = "https://your-payment-server.com/api/process";
-    private static final String MERCHANT_ID = "YOUR_MERCHANT_ID";
-    private static final String TERMINAL_ID = "YOUR_TERMINAL_ID";
+    private boolean isConnect = false;
+    private boolean waitingForCard = false;
 
     public PaymentProcessor(Context context) {
         this.eventLogger = EventLogger.getInstance();
-
         mPosPayKernel = posPayKernel.getInstance();
         mPosPayKernel.initPaySDK(context, mConnectCallback);
     }
@@ -40,8 +33,8 @@ public class PaymentProcessor {
         this.mainActivity = activity;
     }
 
-    /** ConnectCallback for PaySDK */
-    private posPayKernel.ConnectCallback mConnectCallback = new posPayKernel.ConnectCallback() {
+    /** PaySDK Connect Callback */
+    private final posPayKernel.ConnectCallback mConnectCallback = new posPayKernel.ConnectCallback() {
         @Override
         public void onConnectPaySDK() {
             eventLogger.logSystem("PaySDK connected successfully");
@@ -57,15 +50,15 @@ public class PaymentProcessor {
         }
     };
 
-    /** Start reading a real card */
+    /** Start waiting for card */
     public void startCardReading(int amount) {
         if (!isConnect || readCardOpt == null) {
-            eventLogger.logError("SDK not ready for card reading");
+            eventLogger.logError("SDK not ready");
             return;
         }
 
+        waitingForCard = true;
         eventLogger.logTransaction("Waiting for card... Amount=" + amount);
-        isReadingCard = true;
 
         int cardTypeMask =
                 AidlConstantsV2.CardType.MAGNETIC.getValue()
@@ -73,56 +66,54 @@ public class PaymentProcessor {
                         | AidlConstantsV2.CardType.NFC.getValue();
 
         try {
-            readCardOpt.checkCard(cardTypeMask, mCheckCardCallback, 60);
+            readCardOpt.checkCard(cardTypeMask, mCheckCardCallback, 60); // 60 sec timeout
         } catch (RemoteException e) {
-            eventLogger.logError("checkCard failed: " + e.getMessage());
+            eventLogger.logError(e.getMessage());
         }
     }
 
-
+    /** Card callback */
     private final CheckCardCallbackV2 mCheckCardCallback = new CheckCardCallbackV2.Stub() {
-
         @Override
         public void findMagCard(Bundle bundle) throws RemoteException {
-            if (!isReadingCard) return;
+            if (!waitingForCard) return;
+            waitingForCard = false;
 
             String track2 = bundle.getString("TRACK2");
-            eventLogger.logTransaction("MAG CARD READ, TRACK2=" + track2);
-
-            String pan = extractPanFromTrack2(track2);
-            approveTransaction(0, pan, "MAGNETIC");
-        }
-
-        private String extractPanFromTrack2(String track2) {
-            if (track2 == null) return "";
-            int index = track2.indexOf("=");
-            if (index > 0) {
-                return track2.substring(0, index);
-            }
-            return "";
+            String pan = extractPan(track2);
+            eventLogger.logTransaction("MAG CARD READ PAN=" + pan);
+            notifyCardDetected("MAGNETIC", pan);
         }
 
         @Override
         public void findICCard(String atr) throws RemoteException {
-            if (!isReadingCard) return;
+            if (!waitingForCard) return;
+            waitingForCard = false;
 
-            eventLogger.logTransaction("IC CARD INSERTED, ATR=" + atr);
-            approveTransaction(0, "IC_CARD", "CHIP");
+            eventLogger.logTransaction("IC CARD INSERTED ATR=" + atr);
+            notifyCardDetected("CHIP", "IC_CARD");
         }
 
         @Override
         public void findRFCard(String uuid) throws RemoteException {
-            if (!isReadingCard) return;
+            if (!waitingForCard) return;
+            waitingForCard = false;
 
-            eventLogger.logTransaction("NFC CARD TAPPED, UUID=" + uuid);
-            approveTransaction(0, "NFC_CARD", "CONTACTLESS");
+            eventLogger.logTransaction("NFC CARD TAPPED UUID=" + uuid);
+            notifyCardDetected("CONTACTLESS", "NFC_CARD");
         }
 
         @Override
         public void onError(int code, String message) throws RemoteException {
-            eventLogger.logError("Card error code=" + code + " msg=" + message);
-            isReadingCard = false;
+            // Timeout or card not present → still waiting
+            if (code == -2821 || code == -2820) {
+                eventLogger.logTransaction("Still waiting for card...");
+                return;
+            }
 
+            // Fatal error
+            waitingForCard = false;
+            eventLogger.logError("Card error " + code + ": " + message);
             if (mainActivity != null) {
                 mainActivity.onPaymentDeclined(message);
             }
@@ -133,47 +124,29 @@ public class PaymentProcessor {
         @Override public void onErrorEx(Bundle bundle) {}
     };
 
-    /** Approve transaction automatically after card detected */
-    private void approveTransaction(int amount, String pan, String cardType) {
-        isReadingCard = false;
-
-        eventLogger.logTransaction("Processing payment - Amount: " + amount + ", PAN: " + pan + ", Type: " + cardType);
-
+    /** Notify UI about card */
+    private void notifyCardDetected(String cardType, String pan) {
         if (mainActivity != null) {
-//            String authCode = generateAuthCode();
-            mainActivity.onCardDetected(cardType,pan);
+            mainActivity.onCardDetected(cardType, pan);
         }
     }
 
+    /** Simulate payment processing */
     public void processPayment(int amount, String pan, String cardType) {
         eventLogger.logTransaction("Processing payment - Amount: " + amount + ", PAN: " + pan + ", Type: " + cardType);
 
-        // In Phase 1, we'll simulate server communication
-        // In Phase 2, we'll send actual ISO8583 messages
-
-        simulateServerCommunication(amount, pan, cardType);
-    }
-
-    private void simulateServerCommunication(int amount, String pan, String cardType) {
-        eventLogger.logTransaction("Simulating server communication...");
-
         new Thread(() -> {
             try {
-                // Simulate network delay
-                Thread.sleep(3000);
-
+                Thread.sleep(3000); // simulate network delay
                 if (mainActivity != null) {
-                    // Simulate approval 80% of the time for testing
-                    if (Math.random() > 0.2) {
-                        String authCode = generateAuthCode();
-                        mainActivity.onPaymentApproved(authCode);
+                    if (Math.random() > 0.2) { // 80% approval
+                        mainActivity.onPaymentApproved(generateAuthCode());
                     } else {
-                        String declineReason = "Insufficient funds";
-                        mainActivity.onPaymentDeclined(declineReason);
+                        mainActivity.onPaymentDeclined("Insufficient funds");
                     }
                 }
             } catch (InterruptedException e) {
-                eventLogger.logError("Server communication simulation interrupted: " + e.getMessage());
+                eventLogger.logError("Payment simulation interrupted: " + e.getMessage());
             }
         }).start();
     }
@@ -185,34 +158,17 @@ public class PaymentProcessor {
 
     /** Cancel payment */
     public void cancelPayment() {
+        waitingForCard = false;
         eventLogger.logTransaction("Payment cancelled");
-        isReadingCard = false;
-
         if (mainActivity != null) {
             mainActivity.onPaymentDeclined("Cancelled by user");
         }
     }
 
-    // Phase 2 methods (stubs for now)
-    public void initializeEMV() {
-        eventLogger.logSystem("Initializing EMV capabilities...");
-        // Will be implemented in Phase 2 with EMV-SDK
-    }
-
-    public void initializePCI() {
-        eventLogger.logSystem("Initializing PCI capabilities...");
-        // Will be implemented in Phase 2 with PCI-SDK
-    }
-
-    public byte[] buildISOMessage(int amount, String pan, String track2Data) {
-        eventLogger.logTransaction("Building ISO8583 message...");
-        // Will be implemented in Phase 2
-        return new byte[0];
-    }
-
-    public boolean parseISOResponse(byte[] isoResponse) {
-        eventLogger.logTransaction("Parsing ISO8583 response...");
-        // Will be implemented in Phase 2
-        return true;
+    /** Extract PAN from Track2 data */
+    private String extractPan(String track2) {
+        if (track2 == null) return "";
+        int idx = track2.indexOf('=');
+        return idx > 0 ? track2.substring(0, idx) : "";
     }
 }
