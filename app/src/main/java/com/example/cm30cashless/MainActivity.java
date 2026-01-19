@@ -4,44 +4,47 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
+
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
+
 import com.example.cm30cashless.service.CashlessService;
 import com.example.cm30cashless.service.PaymentProcessor;
 import com.example.cm30cashless.event.EventLogger;
+import com.google.android.material.card.MaterialCardView;
 
 public class MainActivity extends AppCompatActivity {
-    private static final String TAG = "MainActivity";
-
     private CashlessApplication app;
     private CashlessService cashlessService;
     private PaymentProcessor paymentProcessor;
     private EventLogger eventLogger;
 
-    private TextView statusText;
-    private TextView amountText;
-    private TextView instructionText;
-    private TextView healthText;  // Add this line
-    private TextView serviceStatusText;
+    // UI
+    private TextView statusText, amountText, instructionText;
+    private TextView healthText, serviceStatusText;
     private Button cancelButton;
+    private MaterialCardView amountCard;
+    private TextView tvCardReader, tvItemInfo;
+    private LinearLayout cardReaderStatus;
+    private ProgressBar progressIndicator;
 
     private Handler uiHandler;
     private Runnable statusUpdater;
 
-    // Payment flow states
+    // Payment states
     private enum PaymentState {
-        IDLE,
         WAITING_FOR_VEND_REQUEST,
-        PROCESSING_PAYMENT,
         WAITING_FOR_CARD,
         COMMUNICATING_WITH_SERVER,
         PAYMENT_APPROVED,
         PAYMENT_DECLINED,
         ERROR
     }
-
-    private PaymentState currentState = PaymentState.IDLE;
+    private PaymentState currentState = PaymentState.WAITING_FOR_VEND_REQUEST;
     private int currentAmount = 0;
     private int currentItemNumber = 0;
 
@@ -50,12 +53,30 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        initializeApp();
         initializeUI();
+        initializeApp();
         startStatusUpdates();
+    }
 
-        // Start in idle state, waiting for vend request from VMC
-        setPaymentState(PaymentState.WAITING_FOR_VEND_REQUEST);
+    private void initializeUI() {
+        Toolbar toolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
+
+        statusText = findViewById(R.id.status_text);
+        amountText = findViewById(R.id.amount_text);
+        instructionText = findViewById(R.id.instruction_text);
+        healthText = findViewById(R.id.health_text);
+        serviceStatusText = findViewById(R.id.service_status);
+        cancelButton = findViewById(R.id.cancel_button);
+        amountCard = findViewById(R.id.amount_card);
+        tvCardReader = findViewById(R.id.tv_card_reader);
+        tvItemInfo = findViewById(R.id.tv_item_info);
+        cardReaderStatus = findViewById(R.id.card_reader_status);
+        progressIndicator = findViewById(R.id.progress_indicator);
+
+        cancelButton.setOnClickListener(v -> cancelPayment());
+
+        uiHandler = new Handler(Looper.getMainLooper());
     }
 
     private void initializeApp() {
@@ -64,24 +85,8 @@ public class MainActivity extends AppCompatActivity {
         paymentProcessor = app.getPaymentProcessor();
         eventLogger = app.getEventLogger();
 
-        uiHandler = new Handler(Looper.getMainLooper());
-
-        // Set the activity reference for callbacks
         cashlessService.setMainActivity(this);
         paymentProcessor.setMainActivity(this);
-    }
-
-    private void initializeUI() {
-        statusText = findViewById(R.id.status_text);
-        amountText = findViewById(R.id.amount_text);
-        instructionText = findViewById(R.id.instruction_text);
-        healthText = findViewById(R.id.health_text);  // Initialize healthText
-        serviceStatusText = findViewById(R.id.service_status);
-        cancelButton = findViewById(R.id.cancel_button);
-
-        cancelButton.setOnClickListener(v -> cancelPayment());
-
-        updateUIForState();
     }
 
     private void startStatusUpdates() {
@@ -98,102 +103,64 @@ public class MainActivity extends AppCompatActivity {
     private void updateStatusFromService() {
         runOnUiThread(() -> {
             if (cashlessService != null) {
-                String status = cashlessService.isInitialized() ?
-                        "Service: ACTIVE" : "Service: INITIALIZING";
-                status += cashlessService.isActive() ? " [READY]" : " [STANDBY]";
-                serviceStatusText.setText(status);
-
-                // Update communication health
-                String healthStatus = cashlessService.getCommMonitor().getHealthStatus();
-                healthText.setText(healthStatus);
-
-                // Color code health status
-                if (healthStatus.contains("STALLED")) {
-                    healthText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_red_dark));
-                } else if (healthStatus.contains("SLOW")) {
-                    healthText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_orange_dark));
-                } else {
-                    healthText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_green_dark));
-                }
-            } else {
-                serviceStatusText.setText("Service: NOT AVAILABLE");
-                healthText.setText("Communication: UNAVAILABLE");
-                healthText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_red_dark));
+                healthText.setText(cashlessService.getCommMonitor().getHealthStatus());
+                serviceStatusText.setText(cashlessService.isActive() ? "Service: ACTIVE [READY]" : "Service: STANDBY");
             }
         });
     }
 
-    // Called when VMC sends vend request
+    // Vend request received from VMC
     public void onVendRequestReceived(int amount, int itemNumber) {
         eventLogger.logTransaction("Vend request received - Amount: " + amount + ", Item: " + itemNumber);
+        currentAmount = amount;
+        currentItemNumber = itemNumber;
 
-        this.currentAmount = amount;
-        this.currentItemNumber = itemNumber;
+        runOnUiThread(() -> {
+            amountText.setText(String.format("%.2f", amount / 100.0));
+            tvItemInfo.setText("Item: " + itemNumber);
+            tvItemInfo.setVisibility(android.view.View.VISIBLE);
 
-        // Start payment process
+            cardReaderStatus.setVisibility(android.view.View.VISIBLE);
+            tvCardReader.setText("READY");
+            tvCardReader.setTextColor(ContextCompat.getColor(this, R.color.green));
+        });
+
         setPaymentState(PaymentState.WAITING_FOR_CARD);
-
-        // Begin card reading process
         paymentProcessor.startCardReading(amount);
     }
 
-    // Called when card is detected
     public void onCardDetected(String cardType, String pan) {
         eventLogger.logTransaction("Card detected - Type: " + cardType + ", PAN: " + pan);
-
         setPaymentState(PaymentState.COMMUNICATING_WITH_SERVER);
-
-        // Process payment with server
         paymentProcessor.processPayment(currentAmount, pan, cardType);
     }
 
-    // Called when payment is approved by server
     public void onPaymentApproved(String authCode) {
         eventLogger.logTransaction("Payment approved - Auth: " + authCode);
-
         setPaymentState(PaymentState.PAYMENT_APPROVED);
-
-        // Send approval to vending machine
         cashlessService.approveVendRequest(currentAmount);
 
-        // Return to idle after delay
-        uiHandler.postDelayed(() -> {
-            setPaymentState(PaymentState.WAITING_FOR_VEND_REQUEST);
-        }, 3000);
+        uiHandler.postDelayed(() -> resetPayment(), 3000);
     }
 
-    // Called when payment is declined by server
-    public void onPaymentDeclined(String declineReason) {
-        eventLogger.logTransaction("Payment declined - Reason: " + declineReason);
-
+    public void onPaymentDeclined(String reason) {
+        eventLogger.logTransaction("Payment declined - Reason: " + reason);
         setPaymentState(PaymentState.PAYMENT_DECLINED);
-
-        // Send denial to vending machine
         cashlessService.denyVendRequest();
 
-        // Return to idle after delay
-        uiHandler.postDelayed(() -> {
-            setPaymentState(PaymentState.WAITING_FOR_VEND_REQUEST);
-        }, 3000);
+        uiHandler.postDelayed(() -> resetPayment(), 3000);
     }
 
-    // Called when card reading fails
     public void onCardReadError(String error) {
         eventLogger.logError("Card read error: " + error);
-
         setPaymentState(PaymentState.ERROR);
-
-        // Send denial to vending machine
         cashlessService.denyVendRequest();
 
-        // Return to idle after delay
-        uiHandler.postDelayed(() -> {
-            setPaymentState(PaymentState.WAITING_FOR_VEND_REQUEST);
-        }, 3000);
+        uiHandler.postDelayed(() -> resetPayment(), 3000);
     }
 
     private void setPaymentState(PaymentState state) {
-        this.currentState = state;
+        currentState = state;
         updateUIForState();
     }
 
@@ -202,88 +169,76 @@ public class MainActivity extends AppCompatActivity {
             switch (currentState) {
                 case WAITING_FOR_VEND_REQUEST:
                     statusText.setText("READY");
-                    statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_green_dark));
-                    amountText.setText("Waiting for vend request...");
-                    instructionText.setText("Ready to accept payments");
+                    instructionText.setText("Waiting for vend request...");
+                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.pos_primary));
                     cancelButton.setEnabled(false);
+                    progressIndicator.setVisibility(android.view.View.GONE);
                     break;
 
                 case WAITING_FOR_CARD:
                     statusText.setText("INSERT CARD");
-                    statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_blue_dark));
-                    amountText.setText("Amount: $" + (currentAmount / 100.0));
-                    instructionText.setText("Please insert/tap/swipe your card");
+                    instructionText.setText("Please insert, tap, or swipe your card");
+                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, android.R.color.holo_blue_dark));
                     cancelButton.setEnabled(true);
-                    break;
-
-                case PROCESSING_PAYMENT:
-                    statusText.setText("PROCESSING");
-                    statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_orange_dark));
-                    amountText.setText("Amount: $" + (currentAmount / 100.0));
-                    instructionText.setText("Processing payment...");
-                    cancelButton.setEnabled(false);
+                    progressIndicator.setVisibility(android.view.View.GONE);
                     break;
 
                 case COMMUNICATING_WITH_SERVER:
-                    statusText.setText("CONTACTING SERVER");
-                    statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_orange_dark));
-                    amountText.setText("Amount: $" + (currentAmount / 100.0));
-                    instructionText.setText("Communicating with payment server...");
+                    statusText.setText("PROCESSING...");
+                    instructionText.setText("Communicating with payment server");
+                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, android.R.color.holo_orange_dark));
                     cancelButton.setEnabled(false);
+                    progressIndicator.setVisibility(android.view.View.VISIBLE);
                     break;
 
                 case PAYMENT_APPROVED:
                     statusText.setText("APPROVED");
-                    statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_green_dark));
-                    amountText.setText("Amount: $" + (currentAmount / 100.0));
                     instructionText.setText("Payment approved - dispensing product");
+                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.green));
                     cancelButton.setEnabled(false);
+                    progressIndicator.setVisibility(android.view.View.GONE);
                     break;
 
                 case PAYMENT_DECLINED:
                     statusText.setText("DECLINED");
-                    statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_red_dark));
-                    amountText.setText("Amount: $" + (currentAmount / 100.0));
                     instructionText.setText("Payment declined - please try another card");
+                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.red));
                     cancelButton.setEnabled(false);
+                    progressIndicator.setVisibility(android.view.View.GONE);
                     break;
 
                 case ERROR:
                     statusText.setText("ERROR");
-                    statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_red_dark));
-                    amountText.setText("Transaction error");
                     instructionText.setText("Please try again or contact support");
+                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.red));
                     cancelButton.setEnabled(true);
+                    progressIndicator.setVisibility(android.view.View.GONE);
                     break;
             }
         });
     }
 
+    private void resetPayment() {
+        setPaymentState(PaymentState.WAITING_FOR_VEND_REQUEST);
+        runOnUiThread(() -> {
+            amountText.setText("0.00");
+            tvItemInfo.setVisibility(android.view.View.GONE);
+            cardReaderStatus.setVisibility(android.view.View.GONE);
+        });
+    }
+
     private void cancelPayment() {
         eventLogger.logTransaction("Payment cancelled by user");
-
-        if (currentState == PaymentState.WAITING_FOR_CARD ||
-                currentState == PaymentState.PROCESSING_PAYMENT) {
-
-            paymentProcessor.cancelPayment();
-            cashlessService.cancelSession();
-            setPaymentState(PaymentState.WAITING_FOR_VEND_REQUEST);
-        }
+        paymentProcessor.cancelPayment();
+        cashlessService.cancelSession();
+        resetPayment();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (uiHandler != null && statusUpdater != null) {
-            uiHandler.removeCallbacks(statusUpdater);
-        }
-
-        // Clear activity references
-        if (cashlessService != null) {
-            cashlessService.setMainActivity(null);
-        }
-        if (paymentProcessor != null) {
-            paymentProcessor.setMainActivity(null);
-        }
+        if (uiHandler != null && statusUpdater != null) uiHandler.removeCallbacks(statusUpdater);
+        if (cashlessService != null) cashlessService.setMainActivity(null);
+        if (paymentProcessor != null) paymentProcessor.setMainActivity(null);
     }
 }

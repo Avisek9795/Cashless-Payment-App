@@ -7,8 +7,15 @@ import android.os.RemoteException;
 import com.ciontek.hardware.aidl.AidlConstantsV2;
 import com.ciontek.hardware.aidl.readcard.CheckCardCallbackV2;
 import com.ciontek.hardware.aidl.readcard.ReadCardOptV2;
+import com.ciontek.hardware.aidl.emv.EMVOptV2;
 import com.example.cm30cashless.MainActivity;
 import com.example.cm30cashless.event.EventLogger;
+
+import java.io.IOException;
+import java.util.List;
+
+import okhttp3.*;
+import com.google.gson.Gson;
 
 import pos.paylib.posPayKernel;
 
@@ -17,15 +24,26 @@ public class PaymentProcessor {
 
     private EventLogger eventLogger;
     private MainActivity mainActivity;
+    private EMVOptV2 emvOpt;
     private posPayKernel mPosPayKernel;
     private ReadCardOptV2 readCardOpt;
 
     private boolean isConnect = false;
     private boolean waitingForCard = false;
 
+    // Paysley server info (replace with actual keys)
+    private final String merchantId = "YOUR_MERCHANT_ID";
+    private final String apiKey = "YOUR_API_KEY";
+    private final String paysleyUrl = "https://api.paysley.com/transactions";
+
+    private final OkHttpClient httpClient = new OkHttpClient();
+    private final Gson gson = new Gson();
+
     public PaymentProcessor(Context context) {
         this.eventLogger = EventLogger.getInstance();
         mPosPayKernel = posPayKernel.getInstance();
+
+        // Initialize PaySDK
         mPosPayKernel.initPaySDK(context, mConnectCallback);
     }
 
@@ -39,7 +57,15 @@ public class PaymentProcessor {
         public void onConnectPaySDK() {
             eventLogger.logSystem("PaySDK connected successfully");
             isConnect = true;
+
             readCardOpt = mPosPayKernel.mReadcardOpt;
+            emvOpt = mPosPayKernel.mEmvOpt;
+
+            if (emvOpt != null) {
+                eventLogger.logSystem("EMV SDK available for card reading");
+            } else {
+                eventLogger.logError("EMV SDK not available!");
+            }
         }
 
         @Override
@@ -47,6 +73,7 @@ public class PaymentProcessor {
             eventLogger.logSystem("PaySDK disconnected");
             isConnect = false;
             readCardOpt = null;
+            emvOpt = null;
         }
     };
 
@@ -54,6 +81,7 @@ public class PaymentProcessor {
     public void startCardReading(int amount) {
         if (!isConnect || readCardOpt == null) {
             eventLogger.logError("SDK not ready");
+            if (mainActivity != null) mainActivity.onCardReadError("SDK not ready");
             return;
         }
 
@@ -66,16 +94,17 @@ public class PaymentProcessor {
                         | AidlConstantsV2.CardType.NFC.getValue();
 
         try {
-            readCardOpt.checkCard(cardTypeMask, mCheckCardCallback, 60); // 60 sec timeout
+            readCardOpt.checkCard(cardTypeMask, mCheckCardCallback, 60);
         } catch (RemoteException e) {
             eventLogger.logError(e.getMessage());
+            if (mainActivity != null) mainActivity.onCardReadError(e.getMessage());
         }
     }
 
     /** Card callback */
     private final CheckCardCallbackV2 mCheckCardCallback = new CheckCardCallbackV2.Stub() {
         @Override
-        public void findMagCard(Bundle bundle) throws RemoteException {
+        public void findMagCard(Bundle bundle) {
             if (!waitingForCard) return;
             waitingForCard = false;
 
@@ -86,7 +115,7 @@ public class PaymentProcessor {
         }
 
         @Override
-        public void findICCard(String atr) throws RemoteException {
+        public void findICCard(String atr) {
             if (!waitingForCard) return;
             waitingForCard = false;
 
@@ -95,7 +124,7 @@ public class PaymentProcessor {
         }
 
         @Override
-        public void findRFCard(String uuid) throws RemoteException {
+        public void findRFCard(String uuid) {
             if (!waitingForCard) return;
             waitingForCard = false;
 
@@ -104,19 +133,11 @@ public class PaymentProcessor {
         }
 
         @Override
-        public void onError(int code, String message) throws RemoteException {
-            // Timeout or card not present → still waiting
-            if (code == -2821 || code == -2820) {
-                eventLogger.logTransaction("Still waiting for card...");
-                return;
-            }
-
-            // Fatal error
+        public void onError(int code, String message) {
+            if (code == -2821 || code == -2820) return; // still waiting
             waitingForCard = false;
             eventLogger.logError("Card error " + code + ": " + message);
-            if (mainActivity != null) {
-                mainActivity.onPaymentDeclined(message);
-            }
+            if (mainActivity != null) mainActivity.onPaymentDeclined(message);
         }
 
         @Override public void findICCardEx(Bundle bundle) {}
@@ -131,38 +152,56 @@ public class PaymentProcessor {
         }
     }
 
-    /** Simulate payment processing */
+    /** Process payment through Paysley server */
     public void processPayment(int amount, String pan, String cardType) {
-        eventLogger.logTransaction("Processing payment - Amount: " + amount + ", PAN: " + pan + ", Type: " + cardType);
+        if (pan == null || pan.isEmpty()) {
+            if (mainActivity != null) mainActivity.onPaymentDeclined("Invalid card data");
+            return;
+        }
 
-        new Thread(() -> {
-            try {
-                Thread.sleep(3000); // simulate network delay
-                if (mainActivity != null) {
-                    if (Math.random() > 0.2) { // 80% approval
-                        mainActivity.onPaymentApproved(generateAuthCode());
-                    } else {
-                        mainActivity.onPaymentDeclined("Insufficient funds");
-                    }
-                }
-            } catch (InterruptedException e) {
-                eventLogger.logError("Payment simulation interrupted: " + e.getMessage());
+        eventLogger.logTransaction("Sending transaction to Paysley - Amount: " + amount);
+
+        TransactionRequest reqObj = new TransactionRequest(merchantId, amount, pan, cardType);
+        String json = gson.toJson(reqObj);
+
+        Request request = new Request.Builder()
+                .url(paysleyUrl)
+                .post(RequestBody.create(json, MediaType.get("application/json")))
+                .addHeader("Authorization", "Bearer " + apiKey)
+                .build();
+
+        httpClient.newCall(request).enqueue(new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                eventLogger.logError("Paysley transaction failed: " + e.getMessage());
+                if (mainActivity != null) mainActivity.onPaymentDeclined("Paysley error: " + e.getMessage());
             }
-        }).start();
-    }
 
-    /** Generate random 6-digit auth code */
-    private String generateAuthCode() {
-        return String.format("%06d", (int) (Math.random() * 1000000));
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                if (!response.isSuccessful()) {
+                    eventLogger.logError("Paysley rejected transaction: " + response.code());
+                    if (mainActivity != null) mainActivity.onPaymentDeclined("Paysley rejected transaction");
+                    return;
+                }
+
+                String respBody = response.body().string();
+                TransactionResponse respObj = gson.fromJson(respBody, TransactionResponse.class);
+
+                if ("APPROVED".equalsIgnoreCase(respObj.status)) {
+                    if (mainActivity != null) mainActivity.onPaymentApproved(respObj.authCode);
+                } else {
+                    if (mainActivity != null) mainActivity.onPaymentDeclined(respObj.status);
+                }
+            }
+        });
     }
 
     /** Cancel payment */
     public void cancelPayment() {
         waitingForCard = false;
         eventLogger.logTransaction("Payment cancelled");
-        if (mainActivity != null) {
-            mainActivity.onPaymentDeclined("Cancelled by user");
-        }
+        if (mainActivity != null) mainActivity.onPaymentDeclined("Cancelled by user");
     }
 
     /** Extract PAN from Track2 data */
@@ -170,5 +209,26 @@ public class PaymentProcessor {
         if (track2 == null) return "";
         int idx = track2.indexOf('=');
         return idx > 0 ? track2.substring(0, idx) : "";
+    }
+
+    /** Transaction request / response objects */
+    private static class TransactionRequest {
+        String merchantId;
+        int amount;
+        String pan;
+        String cardType;
+
+        TransactionRequest(String merchantId, int amount, String pan, String cardType) {
+            this.merchantId = merchantId;
+            this.amount = amount;
+            this.pan = pan;
+            this.cardType = cardType;
+        }
+    }
+
+    private static class TransactionResponse {
+        String transactionId;
+        String status;
+        String authCode;
     }
 }

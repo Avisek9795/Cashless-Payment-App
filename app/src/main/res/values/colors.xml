@@ -5,6 +5,16 @@
     <color name="purple_700">#FF3700B3</color>
     <color name="teal_200">#FF03DAC5</color>
     <color name="teal_700">#FF018786</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="pos_background">#F5F7FA</color>
+    <color name="pos_primary">#2196F3</color>
+    <color name="pos_secondary">#FF9800</color>
+    <color name="green">#4CAF50</color>
+    <color name="red">#F44336</color>
+    <color name="light_green">#C8E6C9</color>
+    <color name="status_bar_background">#263238</color>
+    <color name="text_primary">#212121</color>
+    <color name="text_secondary">#757575</color>
+    <color name="white">#FFFFFF</color>
+    <color name="button_outline">#BDBDBD</color>
+    <color name="black">#000000</color>
 </resources>
