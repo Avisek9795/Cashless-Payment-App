@@ -3,19 +3,16 @@ package com.example.cm30cashless;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
 
+import com.airbnb.lottie.LottieAnimationView;
+import com.example.cm30cashless.event.EventLogger;
 import com.example.cm30cashless.service.CashlessService;
 import com.example.cm30cashless.service.PaymentProcessor;
-import com.example.cm30cashless.event.EventLogger;
-import com.google.android.material.card.MaterialCardView;
 
 public class MainActivity extends AppCompatActivity {
     private CashlessApplication app;
@@ -24,13 +21,8 @@ public class MainActivity extends AppCompatActivity {
     private EventLogger eventLogger;
 
     // UI
-    private TextView statusText, amountText, instructionText;
-    private TextView healthText, serviceStatusText;
-    private Button cancelButton;
-    private MaterialCardView amountCard;
-    private TextView tvCardReader, tvItemInfo;
-    private LinearLayout cardReaderStatus;
-    private ProgressBar progressIndicator;
+    private TextView tvCenterStatus, amountText, tvItemInfo;
+    private LottieAnimationView lottieCardWait, lottieChip, lottieSpinner, lottieThreeDots;
 
     private Handler uiHandler;
     private Runnable statusUpdater;
@@ -56,25 +48,21 @@ public class MainActivity extends AppCompatActivity {
         initializeUI();
         initializeApp();
         startStatusUpdates();
+        setPaymentState(PaymentState.WAITING_FOR_VEND_REQUEST);
     }
 
     private void initializeUI() {
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
-        statusText = findViewById(R.id.status_text);
+        tvCenterStatus = findViewById(R.id.tvCenterStatus);
         amountText = findViewById(R.id.amount_text);
-        instructionText = findViewById(R.id.instruction_text);
-        healthText = findViewById(R.id.health_text);
-        serviceStatusText = findViewById(R.id.service_status);
-        cancelButton = findViewById(R.id.cancel_button);
-        amountCard = findViewById(R.id.amount_card);
-        tvCardReader = findViewById(R.id.tv_card_reader);
-        tvItemInfo = findViewById(R.id.tv_item_info);
-        cardReaderStatus = findViewById(R.id.card_reader_status);
-        progressIndicator = findViewById(R.id.progress_indicator);
+        tvItemInfo = findViewById(R.id.tvItemInfo);
 
-        cancelButton.setOnClickListener(v -> cancelPayment());
+        lottieCardWait = findViewById(R.id.lottieCardWait);
+        lottieChip = findViewById(R.id.lottieChip);
+        lottieSpinner = findViewById(R.id.lottieSpinner);
+        lottieThreeDots = findViewById(R.id.lottieThreeDots);
 
         uiHandler = new Handler(Looper.getMainLooper());
     }
@@ -103,8 +91,7 @@ public class MainActivity extends AppCompatActivity {
     private void updateStatusFromService() {
         runOnUiThread(() -> {
             if (cashlessService != null) {
-                healthText.setText(cashlessService.getCommMonitor().getHealthStatus());
-                serviceStatusText.setText(cashlessService.isActive() ? "Service: ACTIVE [READY]" : "Service: STANDBY");
+                // You can add terminal health or connectivity info if needed
             }
         });
     }
@@ -116,13 +103,9 @@ public class MainActivity extends AppCompatActivity {
         currentItemNumber = itemNumber;
 
         runOnUiThread(() -> {
-            amountText.setText(String.format("%.2f", amount / 100.0));
-            tvItemInfo.setText("Item: " + itemNumber);
-            tvItemInfo.setVisibility(android.view.View.VISIBLE);
+            amountText.setText(String.format("$%.2f", amount / 100.0));
 
-            cardReaderStatus.setVisibility(android.view.View.VISIBLE);
-            tvCardReader.setText("READY");
-            tvCardReader.setTextColor(ContextCompat.getColor(this, R.color.green));
+            tvItemInfo.setText("Item: " + itemNumber);
         });
 
         setPaymentState(PaymentState.WAITING_FOR_CARD);
@@ -138,25 +121,25 @@ public class MainActivity extends AppCompatActivity {
     public void onPaymentApproved(String authCode) {
         eventLogger.logTransaction("Payment approved - Auth: " + authCode);
         setPaymentState(PaymentState.PAYMENT_APPROVED);
-        cashlessService.approveVendRequest(currentAmount);
 
-        uiHandler.postDelayed(() -> resetPayment(), 3000);
+        cashlessService.approveVendRequest(currentAmount);
+        uiHandler.postDelayed(this::resetPayment, 3000);
     }
 
     public void onPaymentDeclined(String reason) {
         eventLogger.logTransaction("Payment declined - Reason: " + reason);
         setPaymentState(PaymentState.PAYMENT_DECLINED);
-        cashlessService.denyVendRequest();
 
-        uiHandler.postDelayed(() -> resetPayment(), 3000);
+        cashlessService.denyVendRequest();
+        uiHandler.postDelayed(this::resetPayment, 3000);
     }
 
     public void onCardReadError(String error) {
         eventLogger.logError("Card read error: " + error);
         setPaymentState(PaymentState.ERROR);
-        cashlessService.denyVendRequest();
 
-        uiHandler.postDelayed(() -> resetPayment(), 3000);
+        cashlessService.denyVendRequest();
+        uiHandler.postDelayed(this::resetPayment, 3000);
     }
 
     private void setPaymentState(PaymentState state) {
@@ -166,72 +149,79 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateUIForState() {
         runOnUiThread(() -> {
+            // Stop all animations first
+            lottieCardWait.pauseAnimation();
+            lottieChip.pauseAnimation();
+            lottieSpinner.pauseAnimation();
+            lottieThreeDots.pauseAnimation();
+            lottieThreeDots.setVisibility(LottieAnimationView.GONE); // hide by default
+
             switch (currentState) {
                 case WAITING_FOR_VEND_REQUEST:
-                    statusText.setText("READY");
-                    instructionText.setText("Waiting for vend request...");
-                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.pos_primary));
-                    cancelButton.setEnabled(false);
-                    progressIndicator.setVisibility(android.view.View.GONE);
+                    tvCenterStatus.setText("READY");
+
+                    lottieCardWait.setProgress(0f);
+                    lottieCardWait.playAnimation();
+
+                    lottieThreeDots.setVisibility(LottieAnimationView.GONE); // hide dots
                     break;
 
                 case WAITING_FOR_CARD:
-                    statusText.setText("INSERT CARD");
-                    instructionText.setText("Please insert, tap, or swipe your card");
-                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, android.R.color.holo_blue_dark));
-                    cancelButton.setEnabled(true);
-                    progressIndicator.setVisibility(android.view.View.GONE);
+                    tvCenterStatus.setText("INSERT CARD");
+
+                    lottieCardWait.playAnimation();
+                    lottieChip.playAnimation();
+
+                    lottieThreeDots.setVisibility(LottieAnimationView.VISIBLE); // show dots
+                    lottieThreeDots.playAnimation();
                     break;
 
                 case COMMUNICATING_WITH_SERVER:
-                    statusText.setText("PROCESSING...");
-                    instructionText.setText("Communicating with payment server");
-                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, android.R.color.holo_orange_dark));
-                    cancelButton.setEnabled(false);
-                    progressIndicator.setVisibility(android.view.View.VISIBLE);
+                    tvCenterStatus.setText("PROCESSING...");
+
+                    lottieSpinner.playAnimation();
+                    lottieThreeDots.setVisibility(LottieAnimationView.VISIBLE); // show dots
+                    lottieThreeDots.playAnimation();
                     break;
 
                 case PAYMENT_APPROVED:
-                    statusText.setText("APPROVED");
-                    instructionText.setText("Payment approved - dispensing product");
-                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.green));
-                    cancelButton.setEnabled(false);
-                    progressIndicator.setVisibility(android.view.View.GONE);
+                    tvCenterStatus.setText("APPROVED");
+
+                    lottieCardWait.setProgress(0f);
+                    lottieCardWait.playAnimation();
+
+                    lottieThreeDots.setVisibility(LottieAnimationView.GONE); // hide dots
                     break;
 
                 case PAYMENT_DECLINED:
-                    statusText.setText("DECLINED");
-                    instructionText.setText("Payment declined - please try another card");
-                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.red));
-                    cancelButton.setEnabled(false);
-                    progressIndicator.setVisibility(android.view.View.GONE);
+                    tvCenterStatus.setText("DECLINED");
+
+                    lottieCardWait.setProgress(0f);
+                    lottieCardWait.playAnimation();
+
+                    lottieThreeDots.setVisibility(LottieAnimationView.GONE); // hide dots
                     break;
 
                 case ERROR:
-                    statusText.setText("ERROR");
-                    instructionText.setText("Please try again or contact support");
-                    amountCard.setCardBackgroundColor(ContextCompat.getColor(this, R.color.red));
-                    cancelButton.setEnabled(true);
-                    progressIndicator.setVisibility(android.view.View.GONE);
+                    tvCenterStatus.setText("ERROR");
+
+                    lottieCardWait.setProgress(0f);
+                    lottieCardWait.playAnimation();
+
+                    lottieThreeDots.setVisibility(LottieAnimationView.GONE); // hide dots
                     break;
             }
         });
     }
 
     private void resetPayment() {
-        setPaymentState(PaymentState.WAITING_FOR_VEND_REQUEST);
-        runOnUiThread(() -> {
-            amountText.setText("0.00");
-            tvItemInfo.setVisibility(android.view.View.GONE);
-            cardReaderStatus.setVisibility(android.view.View.GONE);
-        });
-    }
+        currentAmount = 0;
+        currentItemNumber = 0;
+        amountText.setText("$0.00");
+        tvItemInfo.setText("");
+        tvItemInfo.setVisibility(TextView.GONE);
 
-    private void cancelPayment() {
-        eventLogger.logTransaction("Payment cancelled by user");
-        paymentProcessor.cancelPayment();
-        cashlessService.cancelSession();
-        resetPayment();
+        setPaymentState(PaymentState.WAITING_FOR_VEND_REQUEST);
     }
 
     @Override

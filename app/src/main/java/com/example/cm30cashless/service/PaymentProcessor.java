@@ -32,9 +32,9 @@ public class PaymentProcessor {
     private boolean waitingForCard = false;
 
     // Paysley server info (replace with actual keys)
-    private final String merchantId = "YOUR_MERCHANT_ID";
-    private final String apiKey = "YOUR_API_KEY";
-    private final String paysleyUrl = "https://api.paysley.com/transactions";
+    private final String merchantId = "565500001140074";
+    private final String apiKey = "py_test_fTPAA5vSDHCU5MxnuBhK";
+    private final String paysleyUrl = "https://test.paysley.io/v2/payment-requests/";
 
     private final OkHttpClient httpClient = new OkHttpClient();
     private final Gson gson = new Gson();

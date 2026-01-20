@@ -1,254 +1,138 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout
+<androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/pos_background"
-    android:fitsSystemWindows="true">
+    android:background="@android:color/white">
 
-    <!-- App Bar with Terminal Info -->
-    <com.google.android.material.appbar.AppBarLayout
-        android:layout_width="match_parent"
+    <!-- Toolbar -->
+    <androidx.appcompat.widget.Toolbar
+        android:id="@+id/toolbar"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
-        app:elevation="4dp">
+        android:background="@color/colorPrimary"
+        android:title="CM30 Cashless"
+        android:titleTextColor="@android:color/white"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"/>
 
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:background="?attr/colorPrimary"
-            app:title="Vending Machine POS"
-            app:titleTextColor="@android:color/white"
-            app:subtitle="Cashless Payment Terminal"
-            app:subtitleTextColor="@color/light_green" />
+    <!-- CardView container for pop-up effect -->
+    <androidx.cardview.widget.CardView
+        android:id="@+id/cardContainer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_margin="16dp"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="8dp"
+        app:cardBackgroundColor="@android:color/white"
+        app:layout_constraintTop_toBottomOf="@id/toolbar"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
 
-        <!-- Terminal Status Indicator -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:background="@color/status_bar_background"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="8dp">
-
-            <com.google.android.material.textview.MaterialTextView
-                android:id="@+id/tv_terminal_status"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Terminal: INITIALIZING"
-                android:textColor="@color/green"
-                android:textSize="12sp"
-                android:drawablePadding="4dp"
-                android:drawableStart="@drawable/ic_circle_green"
-                app:drawableTint="@color/green"
-                tools:ignore="UseCompoundDrawables" />
-
-            <com.google.android.material.textview.MaterialTextView
-                android:id="@+id/tv_comm_status"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="VMC: CONNECTING"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp"
-                android:drawablePadding="4dp"
-                android:drawableStart="@drawable/ic_circle_gray"
-                app:drawableTint="@color/text_secondary"
-                tools:ignore="UseCompoundDrawables" />
-        </LinearLayout>
-    </com.google.android.material.appbar.AppBarLayout>
-
-    <!-- Main Content -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="24dp"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior">
-
-        <!-- Amount Display Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/amount_card"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="2"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="6dp"
-            app:cardBackgroundColor="@color/pos_primary"
-            android:layout_marginBottom="20dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:padding="32dp"
-                android:gravity="center">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="WAITING FOR VEND REQUEST"
-                    android:textColor="@color/white"
-                    android:textSize="14sp"
-                    android:letterSpacing="0.05"
-                    android:layout_marginBottom="16dp" />
-
-                <TextView
-                    android:id="@+id/amount_text"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="0.00"
-                    android:textColor="@color/white"
-                    android:textSize="56sp"
-                    android:textStyle="bold"
-                    android:fontFamily="monospace" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="USD"
-                    android:textColor="@color/white"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    android:layout_marginTop="8dp" />
-
-                <TextView
-                    android:id="@+id/tv_item_info"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Item: --"
-                    android:textColor="@color/white"
-                    android:textSize="16sp"
-                    android:layout_marginTop="16dp"
-                    android:visibility="gone" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Transaction Status Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            app:cardCornerRadius="8dp"
-            app:cardElevation="4dp"
-            android:layout_marginBottom="20dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:padding="20dp"
-                android:gravity="center">
-
-                <com.google.android.material.textview.MaterialTextView
-                    android:id="@+id/status_text"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="READY"
-                    android:textColor="@color/green"
-                    android:textSize="22sp"
-                    android:textStyle="bold"
-                    android:drawablePadding="12dp"
-                    android:drawableStart="@drawable/ic_check_circle"
-                    app:drawableTint="@color/green"
-                    tools:ignore="UseCompoundDrawables" />
-
-                <TextView
-                    android:id="@+id/instruction_text"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Waiting for vend request..."
-                    android:textColor="@color/text_secondary"
-                    android:textSize="16sp"
-                    android:layout_marginTop="12dp"
-                    android:gravity="center" />
-
-                <!-- Card Reader Status -->
-                <LinearLayout
-                    android:id="@+id/card_reader_status"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center"
-                    android:layout_marginTop="16dp"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Card Reader:"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp"
-                        android:layout_marginEnd="8dp" />
-
-                    <TextView
-                        android:id="@+id/tv_card_reader"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="READY"
-                        android:textColor="@color/green"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Progress Indicator -->
-        <ProgressBar
-            android:id="@+id/progress_indicator"
-            android:layout_width="match_parent"
-            android:layout_height="4dp"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:indeterminate="true"
-            android:indeterminateTint="@color/pos_primary"
-            android:visibility="gone"
-            android:layout_marginBottom="20dp" />
-
-        <!-- Cancel Button Only -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/cancel_button"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:text="CANCEL TRANSACTION"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:enabled="false"
-            app:icon="@drawable/ic_cancel"
-            app:iconGravity="textStart"
-            app:iconPadding="8dp"
-            app:iconTint="?attr/colorPrimary" />
-
-        <!-- Footer Status Information -->
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginTop="32dp"
-            android:paddingTop="16dp"
-            android:background="@drawable/border_top">
+            android:padding="16dp">
 
+            <!-- Transaction Amount -->
             <TextView
-                android:id="@+id/health_text"
+                android:id="@+id/amount_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="✓ Terminal: Initializing | ✗ VMC: Disconnected | ✓ Server: --"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp"
-                android:layout_gravity="center"
-                android:layout_marginBottom="8dp" />
+                android:text="Amount: $0.00"
+                android:textColor="@color/colorPrimaryDark"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"/>
 
-            <TextView
-                android:id="@+id/service_status"
+            <!-- Main Card Animation -->
+            <com.airbnb.lottie.LottieAnimationView
+                android:id="@+id/lottieCardWait"
+                android:layout_width="250dp"
+                android:layout_height="200dp"
+                app:lottie_fileName="payment_wait.json"
+                app:lottie_loop="true"
+                app:lottie_autoPlay="false"
+                app:layout_constraintTop_toBottomOf="@id/amount_text"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                android:layout_marginTop="16dp"/>
+
+
+            <!-- Chip Animation -->
+            <com.airbnb.lottie.LottieAnimationView
+                android:id="@+id/lottieChip"
+                android:layout_width="29dp"
+                android:layout_height="21dp"
+                android:layout_marginTop="44dp"
+                app:layout_constraintEnd_toEndOf="@id/lottieCardWait"
+                app:layout_constraintHorizontal_bias="0.334"
+                app:layout_constraintStart_toStartOf="@id/lottieCardWait"
+                app:layout_constraintTop_toTopOf="@id/lottieCardWait"
+                app:lottie_autoPlay="false"
+                app:lottie_fileName="chip_standalone.json"
+                app:lottie_loop="false" />
+
+            <!-- Spinner Animation -->
+            <com.airbnb.lottie.LottieAnimationView
+                android:id="@+id/lottieSpinner"
+                android:layout_width="100dp"
+                android:layout_height="100dp"
+                app:layout_constraintBottom_toBottomOf="@id/lottieCardWait"
+                app:layout_constraintEnd_toEndOf="@id/lottieCardWait"
+                app:layout_constraintHorizontal_bias="0.493"
+                app:layout_constraintStart_toStartOf="@id/lottieCardWait"
+                app:layout_constraintTop_toTopOf="@id/lottieCardWait"
+                app:layout_constraintVertical_bias="0.29"
+                app:lottie_autoPlay="false"
+                app:lottie_fileName="spinner_standalone.json"
+                app:lottie_loop="true" />
+
+            <com.airbnb.lottie.LottieAnimationView
+                android:id="@+id/lottieThreeDots"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Transaction ID: -- | Batch: 001 | Count: 0"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp"
-                android:layout_gravity="center" />
-        </LinearLayout>
-    </LinearLayout>
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+                android:layout_marginBottom="16dp"
+                app:layout_constraintBottom_toTopOf="@id/tvCenterStatus"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_bias="0.5"
+                app:lottie_fileName="dots_standalone.json"
+                app:lottie_autoPlay="true"
+                app:lottie_loop="true"
+                android:visibility="visible"/>
+            <!-- Status Text -->
+            <TextView
+                android:id="@+id/tvCenterStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Waiting for payment"
+                android:textColor="@color/colorPrimary"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                app:layout_constraintTop_toBottomOf="@id/lottieCardWait"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                android:layout_marginTop="16dp"/>
+
+            <!-- Item Info -->
+            <TextView
+                android:id="@+id/tvItemInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Item: 0"
+                android:textColor="@android:color/black"
+                android:textSize="16sp"
+                android:visibility="visible"
+                app:layout_constraintTop_toBottomOf="@id/tvCenterStatus"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                android:layout_marginTop="8dp"/>
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.cardview.widget.CardView>
+</androidx.constraintlayout.widget.ConstraintLayout>
